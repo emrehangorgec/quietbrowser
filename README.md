@@ -12,7 +12,7 @@ Run Claude Code, Codex and other agents side by side. Each agent gets its own ta
 
 The demo shows the local dashboard switching between two sessions, then taking control of one tab to edit a form and hand it back. The dashboard runs on localhost on Windows, macOS and Linux.
 
-Build from this branch to try the dashboard. From the repo root, run:
+The dashboard is newer than the last release (0.4.0), so build it from source for now. From the repo root, run:
 
 ```sh
 cargo run --release -- ui
@@ -141,7 +141,7 @@ claude mcp add quietbrowser -- npx -y quietbrowser mcp
 codex mcp add quietbrowser -- npx -y quietbrowser mcp
 ```
 
-The tools use the same names and arguments as Playwright MCP (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_tabs`, `browser_console_messages`, ...), so agents already know how to use them. Two are extra: `browser_record` and `browser_login`. To use the dashboard with your agent while testing this branch, point its MCP setup at the executable built in `target/release`.
+The tools use the same names and arguments as Playwright MCP (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_tabs`, `browser_console_messages`, ...), so agents already know how to use them. Two are extra: `browser_record` and `browser_login`. Until the dashboard is in a release, point your agent's MCP setup at the executable built in `target/release` to use it.
 
 The package runs on Windows (x64), macOS (Intel and Apple Silicon) and Linux (x64). On macOS and Linux it needs Chrome, Edge, Brave or Chromium installed.
 
