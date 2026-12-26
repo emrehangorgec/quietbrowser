@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -138,6 +139,21 @@ def main():
             return 200
         except urllib.error.HTTPError as error:
             return error.code
+
+    if sys.platform != "win32":
+        # A browser that exits at once is reported at once, not after the 30 s wait for its port.
+        # It gets its own home folder and port, so the browser of the tests below is not involved.
+        broken = site / "broken-browser"
+        broken.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
+        broken.chmod(0o755)
+        alone = dict(env, HOME=str(site), XDG_DATA_HOME=str(site), QUIETBROWSER_CHROME=str(broken),
+                     QUIETBROWSER_PORT=str(int(env["QUIETBROWSER_PORT"]) + 1))
+        started = time.monotonic()
+        p = subprocess.run([exe, "open", base], env=alone, capture_output=True, text=True, timeout=90)
+        took = time.monotonic() - started
+        check("a browser that exits at once is reported",
+              p.returncode == 1 and "closed while starting (exit status: 7)" in p.stderr and took < 20,
+              f"exit {p.returncode} after {took:.1f} s: {p.stderr.strip()}")
 
     if sys.platform == "darwin":
         print("front app before:", front_app())

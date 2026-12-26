@@ -109,7 +109,25 @@ pub fn headed() -> bool {
     std::env::var("QUIETBROWSER_HEADED").is_ok_and(|v| v == "1")
 }
 
-fn launch(profile: &Path) -> R<()> {
+#[cfg(target_os = "linux")]
+fn is_root() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata("/proc/self").is_ok_and(|m| m.uid() == 0)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn is_root() -> bool {
+    false
+}
+
+/// Why a browser that closed during startup did so, as far as its exit status tells.
+fn exit_reason(exe: &Path, status: std::process::ExitStatus) -> String {
+    let hint = if is_root() { ". Chrome's sandbox does not run as root, so use a normal user account" } else { "" };
+    format!("{} closed while starting ({status}){hint}", exe.display())
+}
+
+/// Starts the browser. Returns its process and program, or None when macOS started it through `open`.
+fn launch(profile: &Path) -> R<Option<(std::process::Child, PathBuf)>> {
     let browser = find_browser()?;
     let headed = headed();
     log(&format!("starting {} ({})", browser.display(), if headed { "headed" } else { "headless" }));
@@ -160,7 +178,7 @@ fn launch(profile: &Path) -> R<()> {
                 let start = Instant::now();
                 loop {
                     match c.try_wait() {
-                        Ok(Some(status)) if status.success() => return Ok(()),
+                        Ok(Some(status)) if status.success() => return Ok(None),
                         Ok(Some(status)) => {
                             log(&format!("open failed: {status}"));
                             break;
@@ -191,8 +209,8 @@ fn launch(profile: &Path) -> R<()> {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    cmd.spawn().map_err(|e| format!("could not start {}: {e}", exe.display()))?;
-    Ok(())
+    let child = cmd.spawn().map_err(|e| format!("could not start {}: {e}", exe.display()))?;
+    Ok(Some((child, exe)))
 }
 
 /// One call on the browser's own DevTools socket (creating and closing tabs).
@@ -243,16 +261,26 @@ impl Chrome {
         // A browser left over from an earlier run still owns the profile; launching again would only
         // hand the arguments to it. Reuse it instead.
         let alive = read_active_port(&profile).is_some_and(|(port, _)| http_get(port, "/json/version").is_ok());
-        if alive {
+        let mut started = if alive {
             log("reusing the browser from an earlier run");
+            None
         } else {
-            launch(&profile)?;
-        }
+            launch(&profile)?
+        };
         let start = Instant::now();
         let (port, browser_path) = loop {
             if let Some(found) = read_active_port(&profile) {
                 if http_get(found.0, "/json/version").is_ok() {
                     break found;
+                }
+            }
+            // A browser that exits with an error will never open the port, so do not wait for it.
+            // Exit code 0 is left alone: a launcher script may start the browser and return.
+            if let Some((child, exe)) = &mut started {
+                if let Ok(Some(status)) = child.try_wait() {
+                    if !status.success() {
+                        return Err(exit_reason(exe, status));
+                    }
                 }
             }
             if start.elapsed() > Duration::from_secs(30) {
