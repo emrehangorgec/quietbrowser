@@ -1,9 +1,13 @@
 name: ci
 
+# The ignored files play no part in the build or the tests, so changing only them starts no run.
+# skill/SKILL.md is not one of them: it is compiled into the program.
 on:
   push:
     branches: [master, "feat/**", "fix/**"]
+    paths-ignore: [README.md, npm/README.md, "docs/**", LICENSE]
   pull_request:
+    paths-ignore: [README.md, npm/README.md, "docs/**", LICENSE]
 
 jobs:
   test:
